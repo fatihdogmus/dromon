@@ -23,6 +23,7 @@
 //! `dromon --fixture <file.json>` runs the app on a fixture: no service thread, no ssh, no ssh
 //! config; the fixture file is the only thing it reads.
 
+mod address;
 mod backend;
 mod changes;
 mod generate;

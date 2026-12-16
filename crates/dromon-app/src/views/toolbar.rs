@@ -1,8 +1,9 @@
 //! The toolbar (§6.2), one piece with the title bar: back/forward, the add button (an accent
-//! plus whose menu uploads files or a folder, or makes a new folder), the path as breadcrumbs,
-//! the ⌘F filter with its scope (this folder, or a search in subfolders), the transfers button
-//! and the ⌘K hint. It drags the window wherever nothing takes the press, and leaves room for
-//! Windows' caption buttons (`ChromeInsets::trailing`).
+//! plus whose menu uploads files or a folder, or makes a new folder), the path as breadcrumbs
+//! (the current folder's crumb, or ⌘L, turns them into the address bar's field), the ⌘F filter
+//! with its scope (this folder, or a search in subfolders), the transfers button and the ⌘K
+//! hint. It drags the window wherever nothing takes the press, and leaves room for Windows'
+//! caption buttons (`ChromeInsets::trailing`).
 
 use dromon_core::{ConnStatus, RemotePath};
 use rune::{El, HasPopup, Key, KeyEvent, KeyPlatform, LoopSpec, Tx, el, icon, row, text, text_input};
@@ -12,12 +13,15 @@ use super::{Paint, menu, run, transfers};
 use crate::icons;
 use crate::state::keys::{self, FileKey};
 use crate::state::{
-    Action, App, ConnView, FileAction, Filter, MenuKind, PaletteAction, RowTarget, Scope, SearchAction, Shortcut,
+    Action, AddressAction, App, ConnView, FileAction, Filter, MenuKind, PaletteAction, RowTarget, Scope, SearchAction,
+    Shortcut,
 };
 use crate::theme::{motion, radius, size, space, type_};
 
 /// The add button's key: `tb-upload`, as scripts, flows and bug reports name it.
 const ADD: &str = "tb-upload";
+/// The address bar's field: its blur checks focus went elsewhere.
+const ADDRESS_INPUT: &str = "tb-address-input";
 
 pub fn view(s: &App, p: Paint) -> El {
     let t = p.t;
@@ -128,6 +132,9 @@ fn path_bar(s: &App, p: Paint) -> El {
     let Some(c) = s.conn() else {
         return bar;
     };
+    if s.ui.address.is_open() {
+        return address(s, p);
+    }
     let host = s.hosts.get(&c.host).map_or(c.host.as_str(), |h| h.display_name()).to_owned();
     let signing_in = !c.opened && matches!(c.status, ConnStatus::NeedsInput);
     if c.status == ConnStatus::Connecting || signing_in {
@@ -172,10 +179,22 @@ fn crumb(p: Paint, i: usize, label: String, path: RemotePath, current: bool, liv
     if over {
         e = e.fill(t.accent.alpha(0.22)).border(1.5, t.accent).shadow(2.0, 8.0, t.shadow);
     }
-    // The folder on screen is the trail's end, not a link (it says so); the others are links,
-    // dimmed for readers while the connection is down.
-    if current {
+    // The folder on screen is the trail's end, not a link (it says so): pressed, it turns the
+    // trail into the address bar. The others are links, dimmed for readers while the connection
+    // is down.
+    if current && !live {
         return e.description("Current folder");
+    }
+    if current {
+        return e
+            .role("button")
+            .description("Current folder: press to type a path")
+            .shortcut_hint(chord("mod+l"))
+            .help("Type a path")
+            .hover(t.hover)
+            .press(t.press)
+            .on_press_tx(|s: &mut App, tx: &mut Tx| run(s, Action::Address(AddressAction::Open), tx))
+            .tab_press();
     }
     e = e.role("link");
     if live {
@@ -188,6 +207,77 @@ fn crumb(p: Paint, i: usize, label: String, path: RemotePath, current: bool, liv
         e = e.disabled(true);
     }
     e
+}
+
+/// The address bar (`state::address`) in the breadcrumbs' place: a field with the path, Return
+/// goes there; while the server is asked it's read-only with a spinner, and why a path led
+/// nowhere shows under it until the text changes.
+fn address(s: &App, p: Paint) -> El {
+    let t = p.t;
+    let a = &s.ui.address;
+    let checking = a.checking();
+    let go = |s: &mut App, action: AddressAction, tx: &mut Tx| run(s, Action::Address(action), tx);
+    let input = text_input(&a.edit, type_::BODY)
+        .key(ADDRESS_INPUT)
+        .label("Path")
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .color(t.text)
+        .placeholder("A path: /var/www, ~/logs, ../releases", t.text_3)
+        .on_edit(|s: &mut App| &mut s.ui.address.edit)
+        .on_input_change(move |s: &mut App, tx: &mut Tx| go(s, AddressAction::Edited, tx))
+        .on_submit(move |s: &mut App, tx: &mut Tx| go(s, AddressAction::Go, tx))
+        .on_input_key(move |s: &mut App, ev: &KeyEvent, tx: &mut Tx| {
+            let escape = ev.key == Key::Escape;
+            if escape {
+                go(s, AddressAction::Close, tx);
+            }
+            escape
+        })
+        .on_focus_change(move |s: &mut App, focused: bool, tx: &mut Tx| {
+            if !focused && !tx.focus_within(ADDRESS_INPUT) {
+                go(s, AddressAction::Close, tx);
+            }
+        })
+        .read_only(checking)
+        .invalid(a.error().is_some());
+    let glyph = if checking {
+        icon(icons::SPINNER.at(p.scale), size::ICON).color(t.text_3).looping(LoopSpec::rotation(0.9))
+    } else {
+        icon(icons::FOLDER_OPEN.at(p.scale), size::ICON).color(t.text_2)
+    };
+    let field = row()
+        .key("tb-address")
+        .grow(1.0)
+        .min_w(0.0)
+        .h(28.0)
+        .pl(space::S2)
+        .pr(space::S2)
+        .gap(6.0)
+        .radius(radius::ROW)
+        .center_y()
+        .fill(t.field)
+        .border(p.hair, if a.error().is_some() { t.danger } else { t.border_strong })
+        .focus_visible_within_ring(2.0, 1.0, t.focus)
+        .child(glyph)
+        .child(input);
+    let Some(message) = a.error() else { return field };
+    let bubble = row()
+        .key("tb-address-error")
+        .role("alert")
+        .label(message.to_owned())
+        .absolute(0.0, 31.0)
+        .px(space::S2)
+        .py(space::S1)
+        .radius(radius::ROW)
+        .fill(t.sheet)
+        .border(p.hair, t.danger.alpha(0.6))
+        .shadow(4.0, 12.0, t.shadow)
+        .raise()
+        .child(text(message.to_owned()).key("tb-address-error-text").font(type_::META).color(t.danger));
+    // Under the field, over the list.
+    field.child(bubble)
 }
 
 /// The ⌘F field: a quiet box that opens on click or ⌘F, then filters as you type. Escape

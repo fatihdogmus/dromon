@@ -232,7 +232,7 @@ fn what_the_palette_and_menus_run_is_the_step_and_what_an_action_runs_is_part_of
     let mut s = demo();
     s.act(Action::SelectHost(prod()));
     record(&mut s);
-    s.act(Action::Palette(PaletteAction::OpenPath));
+    s.act(Action::Palette(PaletteAction::Toggle));
     s.ui.palette.edit = rune::TextEdit::new("/var/www");
     s.act(Action::Palette(PaletteAction::Edited));
     s.act(Action::Palette(PaletteAction::Run));
@@ -252,6 +252,26 @@ fn what_the_palette_and_menus_run_is_the_step_and_what_an_action_runs_is_part_of
             Step::EditCancel,
             Step::NotReplayed(FILTER),
         ]
+    );
+}
+
+#[test]
+fn a_path_typed_into_the_address_bar_is_a_go_to_step() {
+    let mut s = demo();
+    s.act(Action::SelectHost(prod()));
+    record(&mut s);
+    s.act(Action::Address(AddressAction::Open));
+    s.ui.address.edit = rune::TextEdit::new("releases");
+    s.act(Action::Address(AddressAction::Edited));
+    s.act(Action::Address(AddressAction::Go));
+    // A path that leads nowhere is typed as it was too: the replay meets the same answer.
+    s.act(Action::Address(AddressAction::Open));
+    s.ui.address.edit = rune::TextEdit::new("/nope");
+    s.act(Action::Address(AddressAction::Go));
+    s.act(Action::Address(AddressAction::Close));
+    assert_eq!(
+        steps(&s),
+        [Step::GoTo(RemotePath::new("/var/www/site/releases")), Step::GoTo(RemotePath::new("/nope"))]
     );
 }
 

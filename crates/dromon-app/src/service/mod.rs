@@ -18,7 +18,8 @@
 //! (`conn.rs`), whose lifecycle is the pure machine in `lifecycle.rs` and whose prompts go
 //! through `auth.rs`; its file operations (new folder, rename, delete) run in `fileops.rs`
 //! on its SFTP session, its folder walks (the Properties sheet's sizes, search in subfolders)
-//! in `sizes.rs` and `search.rs`, quick preview reads in `preview.rs`, its files being edited in
+//! in `sizes.rs` and `search.rs`, quick preview reads in `preview.rs`, the address bar's
+//! `stat` in `address.rs`, its files being edited in
 //! a local editor in `remote_edit.rs` (their local copies are in the app's cache folder, removed
 //! when the service stops and, for runs that are gone, when it starts), and live updates of its
 //! folder on screen, through a second ssh session, in `live.rs`. The password store lives here
@@ -34,6 +35,8 @@
 //! change): after one, and when a window gains focus, every live connection checks its session
 //! and a reconnect waiting out its backoff tries at once.
 
+/// What is at the address bar's path: one `stat`.
+mod address;
 mod auth;
 mod conn;
 mod fileops;
@@ -141,8 +144,9 @@ impl RuneSink {
         handle.update_if(move |app, tx| {
             app.apply(ev);
             // An update in place: quit (and start the new version); a file to edit is
-            // downloaded: open it.
-            for fx in app.take_update_effects().into_iter().chain(app.take_edit_effects()) {
+            // downloaded: open it; the address bar's path is known: show it.
+            let fxs = app.take_update_effects().into_iter().chain(app.take_edit_effects());
+            for fx in fxs.chain(app.take_address_effects()) {
                 crate::views::effect(fx, tx);
             }
             // A refresh that changed rows animates them (§4.5), though no input caused it.
@@ -414,6 +418,7 @@ fn dispatch<S: Sink>(
                 let _ = c.cmds.send(ConnCmd::Live(on));
             }
         }
+        Command::Locate { host, path } => address::route(from, host, path, conns, sink),
         Command::Poll { host } => {
             if let Some(c) = conns.get(&host) {
                 let _ = c.cmds.send(ConnCmd::PollNow(from));

@@ -12,8 +12,8 @@ use rune::TextEdit;
 use crate::fixture;
 use crate::state::log::LogBuffer;
 use crate::state::{
-    Action, App, DropTarget, Effect, FileAction, FileOpEvent, HostAction, Live, MenuKind, PaletteAction, RowTarget,
-    SearchAction, ServiceEvent, Silent, Tab,
+    Action, AddressAction, App, DropTarget, Effect, FileAction, FileOpEvent, HostAction, Live, MenuKind, PaletteAction,
+    RowTarget, SearchAction, ServiceEvent, Silent, Tab,
 };
 use crate::theme::Appearance;
 
@@ -642,15 +642,20 @@ pub fn palette_filtered(s: &mut App) {
     act(s, Action::Palette(PaletteAction::Edited));
 }
 
-/// ⌘L after a look into releases and uploads: the folder on screen's path, all selected, and
-/// the recent folders under it.
-pub fn palette_path(s: &mut App) {
+/// ⌘L on prod's site: the address bar in the breadcrumbs' place, the path all selected.
+pub fn address(s: &mut App) {
     listing(s);
-    act(s, Action::Open("releases".into()));
-    act(s, Action::GoUp);
-    act(s, Action::Open("uploads".into()));
-    act(s, Action::GoUp);
-    act(s, Action::Palette(PaletteAction::OpenPath));
+    act(s, Action::Address(AddressAction::Open));
+}
+
+/// A path pasted into the address bar that leads nowhere: the field keeps it, outlined in
+/// danger, and says why under it.
+pub fn address_error(s: &mut App) {
+    address(s);
+    s.ui.address.edit = TextEdit::new("/var/www/site/missing.log");
+    s.ui.address.edit.focused = true;
+    act(s, Action::Address(AddressAction::Edited));
+    act(s, Action::Address(AddressAction::Go));
 }
 
 /// prod's site as its server's `ls -l` would name the owners (the demo's entries have none), with
@@ -754,7 +759,8 @@ pub const SCENES: &[Scene] = &[
     ("solid", solid),
     ("palette", palette),
     ("palette-filtered", palette_filtered),
-    ("palette-path", palette_path),
+    ("address", address),
+    ("address-error", address_error),
     ("properties-file", properties_file),
     ("properties-folder", properties_folder),
     ("properties-file-light", properties_file_light),

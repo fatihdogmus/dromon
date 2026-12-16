@@ -63,6 +63,9 @@ pub enum Command {
     /// watch their folder on screen live (`service/live.rs`), for every host from now on.
     /// Answered with `Live` events as hosts start or stop.
     LiveUpdates { on: bool },
+    /// What is at `path` on `host`, for the address bar (`state/address.rs`): a `stat`, symlinks
+    /// followed. Answered with `Located`, to the sending window only.
+    Locate { host: HostId, path: RemotePath },
     /// Poll the sending window's folder on screen on `host` now (it just gained focus):
     /// answered like any poll, with `Refreshed` or `ListFailed` when it changed, else nothing.
     Poll { host: HostId },
@@ -198,6 +201,13 @@ pub enum ServiceEvent {
         host: HostId,
         live: Live,
     },
+    /// What `Command::Locate` found at `path`: its entry (a folder or a file), or why not; a
+    /// host that isn't connected answers [`Error::ConnectionLost`].
+    Located {
+        host: HostId,
+        path: RemotePath,
+        found: Result<Entry, Error>,
+    },
     /// One line for the host's connection log: ssh's stderr or our own lifecycle notes.
     /// Never contains secrets.
     Log {
@@ -271,6 +281,7 @@ pub fn trace_line(ev: &ServiceEvent) -> String {
             Live::On(_) => format!("Live host={host} state=On"),
             Live::Unavailable(why) => format!("Live host={host} state=Unavailable why={}", why.name()),
         },
+        ServiceEvent::Located { host, found, .. } => super::address::trace_line(host, found),
         ServiceEvent::Log { host, .. } => format!("Log host={host}"),
         ServiceEvent::Opened { host, .. } => format!("Opened host={host}"),
         ServiceEvent::Preview(ev) => super::preview::trace_line(ev),

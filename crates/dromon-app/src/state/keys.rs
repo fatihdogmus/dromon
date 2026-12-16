@@ -44,7 +44,7 @@ pub enum Shortcut {
     QuickConnect,
     /// ⌘K (Ctrl+K elsewhere): the command palette. Works while a text field has focus.
     Palette,
-    /// ⌘L: the palette's "Go to folder…" on the folder on screen.
+    /// ⌘L: the address bar, on the folder on screen's path (`address.rs`).
     GoToPath,
     /// ⌘1 … ⌘9: the sidebar's host 1 to 9, as shown (`App::sidebar_order`).
     Host(usize),

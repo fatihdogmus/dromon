@@ -3,6 +3,7 @@
 //! [`ServiceEvent`]s through [`App::apply`]. Neither touches Rune, so both are unit-tested
 //! directly (`state/tests.rs`).
 
+pub mod address;
 mod browse;
 pub mod clip;
 pub mod common;
@@ -53,6 +54,7 @@ use std::path::PathBuf;
 use dromon_core::{ConnStatus, HostId, RemotePath, SortKey};
 use rune::TextEdit;
 
+pub use address::AddressAction;
 pub use conn::{ConnView, Filter, ListError, Listing, Nav, Sort};
 pub use drag::DragTarget as RowTarget;
 pub use files::{FileAction, FileState};
@@ -111,6 +113,8 @@ pub struct UiState {
     pub quick: quick::QuickConnect,
     /// The ⌘K palette (`palette.rs`).
     pub palette: palette::Palette,
+    /// The toolbar's address bar, the breadcrumbs as a field (`address.rs`).
+    pub address: address::Address,
     /// The folder view, or the Settings page in its place (`page.rs`).
     pub page: Page,
     pub settings_page: page::SettingsPage,
@@ -135,6 +139,7 @@ impl Default for UiState {
             quit_approved: false,
             quick: quick::QuickConnect::default(),
             palette: palette::Palette::default(),
+            address: address::Address::default(),
             page: Page::Files,
             settings_page: page::SettingsPage::default(),
             announcer: focus::Announcer::default(),
@@ -201,6 +206,8 @@ pub enum Action {
     Back,
     Forward,
     GoTo(RemotePath),
+    /// The toolbar's address bar: a typed path, a folder or a file (`address.rs`).
+    Address(AddressAction),
     /// A click on a row; `extend` is Shift, `toggle` is ⌘ (Ctrl elsewhere).
     Click {
         name: String,
@@ -329,7 +336,7 @@ impl Action {
         macro_rules! names {
             ($($v:ident)*) => { match self { $(Action::$v { .. } => stringify!($v),)* } };
         }
-        names!(SelectHost Open OpenSelection GoUp Back Forward GoTo Click Move End SelectAll Type Sort
+        names!(SelectHost Open OpenSelection GoUp Back Forward GoTo Address Click Move End SelectAll Type Sort
             ToggleHidden OpenFilter CloseFilter FilterChanged Search Escape QuickConnect HostBook SubmitPrompt
             DeclinePrompt DismissSheet OpenLog SignIn Disconnect Verbose Download Upload PickUpload PickUploadFolder
             Transfer ResolveConflict ToggleApplyAll ToggleTransfers TransfersTab RevealTransfer DropHover QuitAnyway
@@ -538,6 +545,7 @@ impl App {
             ServiceEvent::Live { host, live } => {
                 self.conns.entry(host).and_modify(|c| c.live = live);
             }
+            ServiceEvent::Located { host, path, found } => self.located(host, path, found),
             ServiceEvent::Log { host, line } => {
                 if let Some(c) = self.conns.get_mut(&host) {
                     c.log.push((self.wall_ms)(), line);
@@ -601,7 +609,9 @@ impl App {
     pub fn act(&mut self, action: Action) -> Vec<Effect> {
         // A bug report lists the last actions, and a recording takes their steps (`record.rs`).
         let seen = self.observe(&action);
-        let fx = self.act_one(action);
+        let mut fx = self.act_one(action);
+        // A backend that answers at once brought the address bar's answer inside this action.
+        fx.extend(self.take_address_effects());
         self.sync();
         self.observed(seen);
         fx
@@ -630,6 +640,7 @@ impl App {
             | Action::CloseFilter
             | Action::FilterChanged(_)
             | Action::Escape => self.browse_action(action, &mut fx),
+            Action::Address(a) => self.address_action(a),
             Action::Search(a) => self.search_action(a, &mut fx),
             Action::QuickConnect => self.open_quick(),
             Action::HostBook(a) => self.host_action(a, &mut fx),

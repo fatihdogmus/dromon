@@ -1,7 +1,8 @@
-//! The ⌘K palette, ⌘L, ⌘1–9 and ⌘⇧J driven headless through the real view and `on_key`, on the
-//! demo fixture: keys, typing, clicks, focus and motion.
+//! The ⌘K palette, ⌘1–9 and ⌘⇧J driven headless through the real view and `on_key`, on the demo
+//! fixture: keys, typing, clicks, focus and motion. ⌘L is the address bar's
+//! (`ui_address_tests.rs`).
 
-use dromon_core::{ConnStatus, HostId, RemotePath};
+use dromon_core::{ConnStatus, HostId};
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 
 use crate::state::App;
@@ -172,32 +173,6 @@ fn an_action_runs_and_takes_the_keyboard_it_needs() {
 }
 
 #[test]
-fn cmd_l_types_a_path_and_return_goes_there() {
-    let mut rt = runtime(false);
-    on_prod(&mut rt);
-    chord(&mut rt, 'l', false);
-    assert!(shown(&rt, "palette"));
-    assert_eq!(element(&rt, "palette").unwrap().label.as_deref(), Some("Go to folder"));
-    assert_eq!(rt.state.ui.palette.edit.text, "/var/www/site");
-    assert_eq!(rt.presented_focus_key(), Some("palette-input"));
-    // The path is all selected: typing replaces it.
-    type_text(&mut rt, "releases");
-    assert_eq!(rt.state.ui.palette.edit.text, "releases");
-    assert_eq!(element(&rt, "pal-go").and_then(|e| e.label).as_deref(), Some("Go to /var/www/site/releases"));
-    key(&mut rt, Key::Enter);
-    assert!(!shown(&rt, "palette"));
-    assert_eq!(cwd(&rt), "/var/www/site/releases");
-    assert!(rt.find("rows/20261125-1348").is_some());
-    // ~ is the session's home; a folder that isn't there shows its state.
-    chord(&mut rt, 'l', false);
-    type_text(&mut rt, "~/nope");
-    key(&mut rt, Key::Enter);
-    assert_eq!(rt.state.conn().unwrap().cwd, RemotePath::new("/var/www/site/nope"));
-    assert!(shown(&rt, "message") && shown(&rt, "state-go-up"), "the not-found state");
-    assert!(rt.elements().iter().any(|e| !e.exiting && e.text.as_deref() == Some("This folder no longer exists")));
-}
-
-#[test]
 fn cmd_digits_switch_hosts_and_cmd_shift_j_shows_transfers() {
     let mut rt = runtime(false);
     chord(&mut rt, '3', false);
@@ -213,7 +188,7 @@ fn cmd_digits_switch_hosts_and_cmd_shift_j_shows_transfers() {
     chord(&mut rt, '1', false);
     chord(&mut rt, 'l', false);
     assert_eq!(rt.state.active, Some(HostId("prod".into())));
-    assert!(!shown(&rt, "palette"));
+    assert!(!shown(&rt, "palette") && !shown(&rt, "tb-address"));
 }
 
 #[test]

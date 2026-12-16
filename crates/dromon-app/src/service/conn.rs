@@ -66,6 +66,8 @@ pub enum ConnCmd {
     List(WindowId, RemotePath),
     /// Watch folders live or not from now on (`Command::LiveUpdates`).
     Live(bool),
+    /// What is at a path, for the window's address bar (`address.rs`).
+    Locate(WindowId, RemotePath),
     /// Poll the window's folder on screen now, if it's polled at all (it gained focus).
     PollNow(WindowId),
     /// A quick preview read for the window, or stopping one (`preview.rs`).
@@ -388,6 +390,7 @@ impl<S: Sink> Task<S> {
             ConnCmd::Size(window, cmd) => self.walks.command(window, cmd, self.sftp(), &self.host, &self.sink),
             ConnCmd::Search(window, cmd) => self.searches.command(window, cmd, self.sftp(), &self.host, &self.sink),
             ConnCmd::Preview(window, cmd) => self.reads.command(window, cmd, self.sftp(), &self.host, &self.sink),
+            ConnCmd::Locate(window, path) => super::address::locate(window, path, self.sftp(), &self.host, &self.sink),
             ConnCmd::RemoteEdit(cmd) => self.edits.command(cmd, &self.host, &self.sink),
             // The loop's `live_sync` starts or stops the watch.
             ConnCmd::Live(on) => self.live.on = on,

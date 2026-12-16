@@ -212,7 +212,7 @@ fn toolbar_pairs(a: &mut Audit, t: &Tokens) {
     let (hv, pr) = (t.hover, t.press);
     a.states(Graphic, "toolbar: icon button (text-2)", t.text_2, &[t.surface], hv, pr);
     a.add(Info, "toolbar: disabled icon button (text-3 at 60%)", t.text_3.alpha(0.6), &[t.surface]);
-    a.add(Text, "toolbar: current crumb (text)", t.text, &[t.surface]);
+    a.states(Text, "toolbar: current crumb (text)", t.text, &[t.surface], hv, pr);
     a.states(Text, "toolbar: crumb (text-2)", t.text_2, &[t.surface], hv, pr);
     a.add(Graphic, "toolbar: crumb chevron (text-3)", t.text_3, &[t.surface]);
     a.add(Text, "toolbar: crumb as a drop target (text-2)", t.text_2, &[t.surface, t.accent.alpha(0.22)]);
@@ -226,6 +226,13 @@ fn toolbar_pairs(a: &mut Audit, t: &Tokens) {
     a.add(Text, "filter: typed text (text)", t.text, &field);
     a.add(Tertiary, "filter: ⌘F hint (text-3)", t.text_3, &field);
     a.states(Graphic, "filter: clear (text-3)", t.text_3, &field, hv, pr);
+    a.add(Graphic, "address: folder icon (text-2)", t.text_2, &field);
+    a.add(Graphic, "address: spinner (text-3)", t.text_3, &field);
+    a.add(Tertiary, "address: placeholder (text-3)", t.text_3, &field);
+    a.add(Text, "address: typed path (text)", t.text, &field);
+    a.add(Info, "address: outline (border-strong)", t.border_strong, &field);
+    a.add(Graphic, "address: outline, error (danger)", t.danger, &field);
+    a.add(Text, "address: error bubble (danger)", t.danger, &[t.sheet]);
     a.add(Tertiary, "toolbar: ⌘K hint (text-3)", t.text_3, &[t.surface]);
     // The add button: the bold plus on the accent fill, with the toolbar's washes over it.
     a.states(Graphic, "add button: plus (on-accent on accent)", t.on_accent, &[t.accent], hv, pr);

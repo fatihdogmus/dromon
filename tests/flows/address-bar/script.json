@@ -1,0 +1,16 @@
+{
+  "description": "On the built-in demo: open prod, press ⌘L (Ctrl+L elsewhere): the address bar takes the breadcrumbs' place on /var/www/site, all selected. Type \"releases\" (relative to the folder on screen), press Return: the releases folder lists. Click the current folder's crumb and type \"~/robots.txt\" (~ is the session's home, /var/www/site), Return: the site lists with robots.txt selected, and it downloads. Then ⌘L and \"/var/www/site/missing.log\": the field stays, outlined in red, saying it doesn't exist.",
+  "events": [
+    {"t": 0.5, "type": "tap", "key": "host-prod"},
+    {"t": 1.5, "type": "key", "name": "l", "cmd": true},
+    {"t": 2.5, "type": "type", "text": "releases"},
+    {"t": 3.5, "type": "key", "name": "Enter"},
+    {"t": 4.5, "type": "tap", "key": "crumb-4"},
+    {"t": 5.0, "type": "type", "text": "~/robots.txt"},
+    {"t": 6.0, "type": "key", "name": "Enter"},
+    {"t": 7.5, "type": "key", "name": "l", "cmd": true},
+    {"t": 8.0, "type": "type", "text": "/var/www/site/missing.log"},
+    {"t": 9.0, "type": "key", "name": "Enter"},
+    {"t": 10.0, "type": "mark", "name": "end"}
+  ]
+}
