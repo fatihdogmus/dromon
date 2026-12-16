@@ -166,6 +166,7 @@ fn tab_walks_the_window_in_reading_order() {
         "crumb-0",
         "crumb-1",
         "crumb-2",
+        "crumb-3",
         "tb-filter",
         "tb-transfers",
         "tb-palette",
@@ -182,7 +183,7 @@ fn tab_walks_the_window_in_reading_order() {
     let at = order.iter().position(|k| k == "tb-filter-input").expect("the field");
     assert_eq!(order[(at + 1) % order.len()], "tb-filter-clear", "{order:?}");
     assert_eq!(order[(at + order.len() - 1) % order.len()], "tb-scope-folder", "{order:?}");
-    assert_eq!(order[(at + order.len() - 2) % order.len()], "crumb-2", "{order:?}");
+    assert_eq!(order[(at + order.len() - 2) % order.len()], "crumb-3", "{order:?}");
     let order = walk("welcome", scenes::welcome, None);
     assert_eq!(
         order,
@@ -251,7 +252,6 @@ fn popovers_menus_and_sheets_keep_tab_inside() {
         ("quick-connect-more", scenes::quick_connect_more, "quick"),
         ("quick-connect-error", scenes::quick_connect_error, "quick"),
         ("palette", scenes::palette, "palette"),
-        ("palette-path", scenes::palette_path, "palette"),
         ("menu-row", scenes::menu_row, "ctx-menu"),
         ("menu-empty", scenes::menu_empty, "ctx-menu"),
         ("host-menu", scenes::host_menu, "ctx-menu"),

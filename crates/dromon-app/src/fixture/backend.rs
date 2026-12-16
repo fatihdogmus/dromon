@@ -745,6 +745,7 @@ impl Core {
             Command::List { host, path } => self.list(&host, path, &mut out),
             // Fixture servers have no live updates: their hosts stay polled (`Live::Off`).
             Command::LiveUpdates { .. } => {}
+            Command::Locate { host, path } => self.locate(host, path, &mut out),
             Command::Poll { host } => {
                 self.poll(&host, &mut out);
                 // Back from the editor: what's being edited there is saved.

@@ -22,7 +22,9 @@ use dromon_core::{ConnStatus, Entry, Error, HostId, Prompt, PromptKind, RemotePa
 
 use super::ReportAction;
 use crate::state::redact::Redactor;
-use crate::state::{Action, App, FileAction, ListError, Listing, MenuKind, PreviewAction, ServiceEvent, Sheet, Sort};
+use crate::state::{
+    Action, AddressAction, App, FileAction, ListError, Listing, MenuKind, PreviewAction, ServiceEvent, Sheet, Sort,
+};
 
 #[path = "record_fixture.rs"]
 mod fixture;
@@ -537,6 +539,9 @@ impl App {
             Action::Back => Step::Back,
             Action::Forward => Step::Forward,
             Action::GoTo(path) => Step::GoTo(path.clone()),
+            // The path typed; replayed as typed, it leads where it led (a folder, or a file's).
+            Action::Address(AddressAction::Go) => Step::GoTo(self.address_target().ok().flatten()?),
+            Action::Address(_) => return None,
             Action::Click { name, extend, toggle } => {
                 Step::Click { row: self.row_named(name)?, extend: *extend, toggle: *toggle }
             }

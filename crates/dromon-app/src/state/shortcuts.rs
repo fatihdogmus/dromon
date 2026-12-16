@@ -6,7 +6,7 @@
 
 use super::keys::{self, Shortcut};
 use super::remote_edit::RemoteEditAction;
-use super::{Action, App, Effect, HostAction, PaletteAction, PreviewAction, SearchAction};
+use super::{Action, AddressAction, App, Effect, HostAction, PaletteAction, PreviewAction, SearchAction};
 
 impl App {
     /// Maps a shortcut to its action (`now` is for type-to-select). The conflict sheet is
@@ -83,7 +83,7 @@ impl App {
                 return Vec::new();
             }
             Shortcut::File(k) => Action::File(k.action()),
-            Shortcut::GoToPath => Action::Palette(PaletteAction::OpenPath),
+            Shortcut::GoToPath => Action::Address(AddressAction::Open),
             Shortcut::Host(n) => match n.checked_sub(1).and_then(|i| self.sidebar_order().get(i).cloned()) {
                 Some(host) => Action::SelectHost(host),
                 None => return Vec::new(),

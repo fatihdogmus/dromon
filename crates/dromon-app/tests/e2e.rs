@@ -768,8 +768,8 @@ fn file_operations_from_the_keyboard() {
     let _ = fx.exec(&["rm", "-rf", &dir]);
 }
 
-/// h. ⌘L on the real server: the palette opens on the home folder's path, all selected; a path
-/// typed over it and Return lists that folder.
+/// h. ⌘L on the real server: the address bar opens on the home folder's path, all selected; a
+/// path typed over it and Return lists that folder once the server says it is one.
 #[test]
 fn go_to_a_typed_path() {
     let Some(mut h) = Harness::new("go_to_a_typed_path") else { return };
@@ -779,13 +779,13 @@ fn go_to_a_typed_path() {
     h.wait_for_listing(&home);
     h.rt.key(KeyEvent { key: Key::Command('l'), mods: primary() });
     h.settle();
-    assert_eq!(h.rt.presented_focus_key(), Some("palette-input"), "the path field has the keyboard");
-    assert_eq!(h.rt.state.ui.palette.edit.text, home);
+    assert_eq!(h.rt.presented_focus_key(), Some("tb-address-input"), "the path field has the keyboard");
+    assert_eq!(h.rt.state.ui.address.edit.text, home);
     let mixed = h.fx.path(Role::Key, "fixture/mixed");
     h.type_text(mixed.as_str());
     h.key(Key::Enter);
     let rows = h.wait_for_listing(mixed.as_str());
-    assert!(!h.shown("palette"));
+    assert!(!h.shown("tb-address"));
     assert!(rows.iter().any(|r| r == "link-dir"), "{rows:?}");
     h.step(&format!("⌘L, typed {mixed}, Return: listed {} entries", rows.len()));
 }

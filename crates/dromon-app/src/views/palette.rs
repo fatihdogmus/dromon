@@ -16,7 +16,7 @@ use rune::{
 use super::widgets::{chord, kbd};
 use super::{Paint, run};
 use crate::icons::{self, IconPair};
-use crate::state::palette::{Group, Item, Mode};
+use crate::state::palette::{Group, Item};
 use crate::state::{Action, App, PaletteAction};
 use crate::theme::{motion, radius, size, space, type_};
 
@@ -50,17 +50,13 @@ fn field_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// The palette, while it's open and nothing modal is over it; `top` is [`top`]'s.
 pub fn layer(s: &App, p: Paint, top: Option<f32>) -> Option<El> {
-    let mode = s.ui.palette.mode()?;
-    if s.ui.sheets.is_open() || s.ui.confirm_quit || s.conflict_on_screen().is_some() {
+    if !s.ui.palette.is_open() || s.ui.sheets.is_open() || s.ui.confirm_quit || s.conflict_on_screen().is_some() {
         return None;
     }
     let t = p.t;
     let items = s.palette_items();
     let cursor = s.ui.palette.cursor.min(items.len().saturating_sub(1));
-    let (label, placeholder, glyph) = match mode {
-        Mode::Commands => ("Command palette", "Search hosts, folders and actions", &icons::SEARCH),
-        Mode::Path => ("Go to folder", "A folder's path: /var/www, ~/logs, ../releases", &icons::FOLDER_OPEN),
-    };
+    let placeholder = "Search hosts, folders and actions";
     let input = text_input(&s.ui.palette.edit, QUERY)
         .key("palette-input")
         .label(placeholder)
@@ -84,9 +80,9 @@ pub fn layer(s: &App, p: Paint, top: Option<f32>) -> Option<El> {
         .center_y()
         // The rule under the field, inside its 48 pt, so the rows below start on a whole point.
         .border_sides([0.0, 0.0, p.hair, 0.0], t.border_subtle)
-        .child(icon(glyph.at(p.scale), size::ICON).color(t.text_3))
+        .child(icon(icons::SEARCH.at(p.scale), size::ICON).color(t.text_3))
         .child(input);
-    let body = if items.is_empty() { empty(s, mode, p) } else { list(&items, cursor, p) };
+    let body = if items.is_empty() { empty(s, p) } else { list(&items, cursor, p) };
     let (enter, motion_in, motion_out): (Transition, Anim, Anim) = if p.reduced {
         let fade = Curve::tween(0.15, Easing::EASE_OUT);
         (Transition::opacity(), fade.into(), fade.into())
@@ -96,7 +92,7 @@ pub fn layer(s: &App, p: Paint, top: Option<f32>) -> Option<El> {
     let panel = col()
         .key("palette")
         .role("dialog")
-        .label(label)
+        .label("Command palette")
         .w(WIDTH)
         .min_h(0.0)
         .shrink()
@@ -145,11 +141,8 @@ pub fn top(s: &App, cx: &Cx<App>) -> Option<f32> {
 }
 
 /// No rows: what to type instead.
-fn empty(s: &App, mode: Mode, p: Paint) -> El {
-    let line = match mode {
-        Mode::Path if s.ui.palette.query().is_empty() => "Type a path on this host".to_owned(),
-        _ => format!("Nothing matches “{}”", s.ui.palette.query()),
-    };
+fn empty(s: &App, p: Paint) -> El {
+    let line = format!("Nothing matches “{}”", s.ui.palette.query());
     row()
         .key("palette-empty")
         .role("status")

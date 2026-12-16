@@ -1,11 +1,13 @@
-//! The palette's state machine, its groups and rows, what it hides, path mode and its keys, on
-//! the demo fixture.
+//! The palette's state machine, its groups and rows, what it hides, and its keys, on the demo
+//! fixture.
 
 use dromon_core::{ConnStatus, HostId, RemotePath};
 
 use super::*;
 use crate::fixture;
 use crate::state::{ServiceEvent, Shortcut};
+
+use super::super::AddressAction;
 
 fn host(alias: &str) -> HostId {
     HostId(alias.into())
@@ -63,11 +65,10 @@ fn the_state_machine_opens_moves_wraps_and_closes() {
     step(&mut p, Event::Move { delta: 1, count: 3 });
     step(&mut p, Event::Edited);
     assert_eq!((p.phase, p.cursor), (Phase::Closed, 0), "closed: nothing but Open moves it");
-    step(&mut p, Event::Open { mode: Mode::Path, text: "/var/www".into() });
-    assert_eq!(p.phase, Phase::Open(Mode::Path));
+    step(&mut p, Event::Open);
+    assert_eq!(p.phase, Phase::Open);
     assert!(p.focused(), "the field takes the keyboard");
-    assert_eq!((p.edit.anchor, p.edit.focus), (0, 8), "all of it selected");
-    assert!(p.untouched());
+    assert!(p.edit.text.is_empty());
     step(&mut p, Event::Move { delta: 1, count: 3 });
     step(&mut p, Event::Move { delta: 1, count: 3 });
     assert_eq!(p.cursor, 2);
@@ -223,46 +224,42 @@ fn a_typed_path_offers_go_to_and_recent_folders() {
 }
 
 #[test]
-fn path_mode_opens_on_the_folder_on_screen() {
+fn a_typed_path_names_the_recent_folder_once_and_runs_it() {
     let mut s = on_prod();
-    pal(&mut s, PaletteAction::OpenPath);
-    assert_eq!(s.ui.palette.mode(), Some(Mode::Path));
-    assert_eq!(s.ui.palette.edit.text, "/var/www/site");
-    assert_eq!((s.ui.palette.edit.anchor, s.ui.palette.edit.focus), (0, 13), "all selected");
-    // Untouched: Go to the folder itself, then every recent folder, most recent first.
-    assert_eq!(keys(&s), ["pal-go", "pal-folder-/var/www/site/assets", "pal-folder-/var/www/site/releases"]);
-    // A relative path from the folder on screen; ".." climbs.
-    type_in(&mut s, "../staging-site");
-    assert_eq!(s.palette_items()[0].action, Action::GoTo(RemotePath::new("/var/www/staging-site")));
-    type_in(&mut s, "releases");
+    pal(&mut s, PaletteAction::Toggle);
+    type_in(&mut s, "/var/www/site/releases");
     assert_eq!(keys(&s), ["pal-go"], "the recent folder it names isn't listed twice");
-    assert_eq!(s.palette_items()[0].title, "Go to /var/www/site/releases");
-    type_in(&mut s, "rel");
+    type_in(&mut s, "/var/www/site/rel");
     assert_eq!(keys(&s), ["pal-go", "pal-folder-/var/www/site/releases"]);
     // ↓ then Return runs the recent folder.
     pal(&mut s, PaletteAction::Move(1));
     pal(&mut s, PaletteAction::Run);
     assert_eq!(s.conn().unwrap().cwd, RemotePath::new("/var/www/site/releases"));
-    // A folder that isn't there shows the not-found state.
-    pal(&mut s, PaletteAction::OpenPath);
-    type_in(&mut s, "/nope");
-    pal(&mut s, PaletteAction::Run);
-    assert_eq!(s.conn().unwrap().listing, Listing::Failed(super::super::ListError::NotFound));
-    // No host on screen: ⌘L does nothing.
-    let mut w = demo();
-    pal(&mut w, PaletteAction::OpenPath);
-    assert!(!w.ui.palette.is_open());
 }
 
 #[test]
-fn go_to_folder_turns_the_palette_to_a_path() {
+fn go_to_path_and_cmd_l_hand_over_to_the_address_bar() {
     let mut s = on_prod();
     pal(&mut s, PaletteAction::Toggle);
     type_in(&mut s, "go to");
-    assert_eq!(keys(&s)[0], "pal-go-to-folder");
-    pal(&mut s, PaletteAction::Run);
-    assert_eq!(s.ui.palette.mode(), Some(Mode::Path), "it stays open, on the path");
-    assert_eq!(s.ui.palette.edit.text, "/var/www/site");
+    let item = s.palette_items().into_iter().next().unwrap();
+    assert_eq!(
+        (item.key.as_str(), item.title.as_str(), item.shortcut),
+        ("pal-go-to-folder", "Go to path…", Some("mod+l"))
+    );
+    let fx = pal(&mut s, PaletteAction::Run);
+    assert!(!s.ui.palette.is_open() && fx == [Effect::Blur], "{fx:?}");
+    assert!(s.ui.address.focused(), "the address bar has the keyboard");
+    assert_eq!(s.ui.address.edit.text, "/var/www/site");
+    // ⌘L while the palette is open does the same.
+    s.act(Action::Address(AddressAction::Close));
+    pal(&mut s, PaletteAction::Toggle);
+    s.ui.palette.edit.focused = false;
+    s.shortcut(Shortcut::GoToPath, 0.0);
+    assert!(!s.ui.palette.is_open() && s.ui.address.focused());
+    // And ⌘K from the address bar closes it for the palette.
+    s.shortcut(Shortcut::Palette, 0.0);
+    assert!(s.ui.palette.is_open() && !s.ui.address.is_open());
 }
 
 #[test]
@@ -348,7 +345,7 @@ fn cmd_digits_follow_the_sidebar_order() {
     s.shortcut(Shortcut::GoToPath, 0.0);
     s.shortcut(Shortcut::ShowTransfers, 0.0);
     assert_eq!(s.active, Some(host("prod")));
-    assert!(!s.ui.palette.is_open() && !s.transfers.open);
+    assert!(!s.ui.palette.is_open() && !s.ui.address.is_open() && !s.transfers.open);
 }
 
 #[test]
@@ -359,20 +356,5 @@ fn cmd_shift_j_toggles_the_transfers_popover() {
     s.shortcut(Shortcut::ShowTransfers, 0.0);
     assert!(!s.transfers.open);
     s.shortcut(Shortcut::GoToPath, 0.0);
-    assert_eq!(s.ui.palette.mode(), Some(Mode::Path), "⌘L opens the path");
-}
-
-#[test]
-fn paths_resolve_from_the_folder_and_home() {
-    let (cwd, home) = (RemotePath::new("/var/www/site"), RemotePath::new("/home/deploy"));
-    let r = |t: &str| resolve(t, &cwd, Some(&home)).map(|p| p.to_string());
-    assert_eq!(r("/etc/nginx/").as_deref(), Some("/etc/nginx"));
-    assert_eq!(r("assets").as_deref(), Some("/var/www/site/assets"));
-    assert_eq!(r("../..").as_deref(), Some("/var"));
-    assert_eq!(r("~").as_deref(), Some("/home/deploy"));
-    assert_eq!(r("~/").as_deref(), Some("/home/deploy"));
-    assert_eq!(r(" ~/logs/../www ").as_deref(), Some("/home/deploy/www"));
-    assert_eq!(r("~root"), None, "another user's home isn't known");
-    assert_eq!(r("  "), None);
-    assert_eq!(resolve("~/x", &cwd, None), None, "no home yet");
+    assert!(s.ui.address.focused(), "⌘L opens the address bar");
 }

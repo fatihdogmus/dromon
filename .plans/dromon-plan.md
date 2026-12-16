@@ -310,7 +310,7 @@ Each proof of concept is a small throwaway binary that settles a risk before UI 
 - Host discovery (config + Include), sidebar with SSH Config / Recent sections
 - Connect flow with all auth sheets and host-key sheet; connection log
 - File list: virtualized rows (`El::virtual_items`), sortable Name / Size / Modified columns, folders first, natural sort, hidden files shown and dimmed (⌘⇧. toggles)
-- Navigation: double-click / Return, ⌘↑, back/forward, breadcrumbs (click and type ⌘L), type-to-select, ⌘F filter
+- Navigation: double-click / Return, ⌘↑, back/forward, breadcrumbs (click; the current folder's crumb or ⌘L turns them into an address bar: a typed or pasted path opens a folder, or shows a file in its folder and downloads it), type-to-select, ⌘F filter
 - Empty, loading, permission-denied and folder-gone states
 - Persistence of window, sidebar, last host and folder
 - Dark theme first pass

@@ -436,7 +436,7 @@ Writing a script that drives the app.
 
 | Area | Keys |
 | --- | --- |
-| Hosts and navigation | `host-<alias>` (a recent host's id is `[user@]host:port`), `rows/<name>`, `crumb-<n>`, `col-Name`, `col-Size`, `tb-back`, `tb-forward`, the add button `tb-upload` (its menu `ctx-menu`: `ctx-upload-files`, `ctx-upload-folder`, `ctx-new-folder`) |
+| Hosts and navigation | `host-<alias>` (a recent host's id is `[user@]host:port`), `rows/<name>`, `crumb-<n>` (the last, the current folder's, opens the address bar), the address bar `tb-address` with `tb-address-input` and `tb-address-error` (`-text`), `col-Name`, `col-Size`, `tb-back`, `tb-forward`, the add button `tb-upload` (its menu `ctx-menu`: `ctx-upload-files`, `ctx-upload-folder`, `ctx-new-folder`) |
 | Sheets and states | `sheet-input`, `sheet-submit`, `sheet-cancel`, `sheet-no`, `state-go-up`, `state-retry`, `state-show-log`, `status-conn`, `log-disconnect`, `log-close` |
 | Transfers | `tb-transfers`, `tr-tab-downloads`, `tr-tab-uploads`, `tr-<id>`, `tr-pause-<id>`, `tr-resume-<id>`, `tr-cancel-<id>`, `tr-retry-<id>`, `tr-resolve-<id>`, `tr-clear`; the conflict sheet's `conflict-replace`, `conflict-keep-both`, `conflict-skip`, `conflict-apply-all` |
 | Editing | the popover's section `editing`, rows `edit-<id>` (`edit-title-<id>`, `edit-line-<id>`), `edit-stop-<id>`, `edit-resolve-<id>`, `edit-retry-<id>`; the edit conflict sheet `edit-conflict` with `edit-conflict-replace`, `edit-conflict-discard`, `edit-conflict-keep-both`, `edit-conflict-server-*`, `edit-conflict-local-*`; a failed save's toast `toast-note-<n>-retry` |

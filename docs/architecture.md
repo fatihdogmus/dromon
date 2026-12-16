@@ -203,6 +203,7 @@ clock, so every transition is a unit test.
 | Transfer task | `dromon_transfer::TaskState` | `dromon_transfer::step` |
 | Inline name field | `state::edit::Edit` | `edit::step` → `EditEffect` |
 | ⌘K palette | `state::palette::Phase` | `palette::step` |
+| Address bar (⌘L) | `state::address::Phase` | `address::step` |
 | Search in subfolders | `state::search::Phase` | `search::step` → `search::Out` |
 | Quick preview | `state::preview::Phase` | `preview::step` → `preview::Fx` |
 | Edit in a local editor (one file) | `state::remote_edit::Phase` | `remote_edit::step` → `remote_edit::Fx` (the save debounce is `service::remote_edit::Watch`, the service's clock) |

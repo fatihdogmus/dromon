@@ -171,6 +171,7 @@ impl App {
             || self.ui.sheets.field().focused
             || self.ui.quick.focused()
             || self.ui.palette.focused()
+            || self.ui.address.focused()
     }
 
     /// Shift+F10 or the Menu key: the menu a right-click on the cursor row opens, or the empty

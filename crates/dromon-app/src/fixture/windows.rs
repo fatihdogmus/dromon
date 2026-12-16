@@ -9,7 +9,7 @@
 //! one window only, as the service sends them: a prompt (to the window that asked to sign in
 //! with `Command::ShowPrompts`, else the focused window, else the sender; a `ShowPrompts` sends
 //! the host's open prompt again to its sender alone), `Opened` for a host that was up already for another window (to the sender),
-//! and a folder size's or a preview's events (to the sender).
+//! and a folder size's, a preview's or the address bar's events (to the sender).
 //! A window that closes hands its open prompts on.
 
 use std::cell::RefCell;
@@ -145,10 +145,13 @@ impl Shared {
                     to(self, at, ev);
                 }
                 ServiceEvent::Opened { .. } if joins => to(self, from, ev),
-                // A folder size is the asking window's sheet's alone, a search its list's and a
-                // preview its panel's,
-                // as the service sends them.
-                ServiceEvent::FolderSize(_) | ServiceEvent::Preview(_) | ServiceEvent::Search(_) => to(self, from, ev),
+                // A folder size is the asking window's sheet's alone, a search its list's, a
+                // preview its panel's and a located path its address bar's, as the service sends
+                // them.
+                ServiceEvent::FolderSize(_)
+                | ServiceEvent::Located { .. }
+                | ServiceEvent::Preview(_)
+                | ServiceEvent::Search(_) => to(self, from, ev),
                 _ => {
                     if let ServiceEvent::Status {
                         host,

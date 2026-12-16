@@ -1,6 +1,6 @@
 //! Properties of the window as a whole: any run of what a user does on the demo (picking hosts,
 //! rows by names that are there and that aren't, the history, the filter and search, sorting,
-//! hidden files, the palette, file operations, the bug report and its recording, Escape and the
+//! hidden files, the palette, the address bar, file operations, the bug report and its recording, Escape and the
 //! keys) never panics the app, and after every step the selection names only rows on screen,
 //! the host on screen is a known, open one, the history stays within its limit, a recording
 //! takes at most its fifty steps, and the report's link keeps within its budget.
@@ -55,7 +55,7 @@ pub(super) struct Run {
     /// Names clicked that weren't on screen: the view never sends those, but a click can
     /// race a listing, so they may stay selected until the rows change.
     pub ghosts: BTreeSet<String>,
-    /// What was typed into a name, the filter, a search or ⌘L.
+    /// What was typed into a name, the filter, a search, the palette or the address bar.
     pub typed: Vec<String>,
     /// Recording: no action that would end or replace the recording.
     pub recording: bool,
@@ -72,6 +72,8 @@ pub(super) enum Do {
     Name(String),
     /// Types into the palette's field.
     Palette(String),
+    /// Types into the address bar, if it's up.
+    Address(String),
 }
 
 /// A name someone might type: one hard to mistake for anything else (shaped `Abcdef12.ext`,
@@ -219,7 +221,7 @@ fn palette(tc: &TestCase, s: &App, run: &mut Run) -> Do {
         .collect();
     Do::Act(Action::Palette(match tc.draw(gs::integers::<u8>().max_value(7)) {
         0 => PaletteAction::Toggle,
-        1 => PaletteAction::OpenPath,
+        1 => return address(tc, run),
         2 => {
             let text = match tc.draw(gs::booleans()) {
                 true => format!("/var/www/{}", tc.draw(typed())),
@@ -232,6 +234,24 @@ fn palette(tc: &TestCase, s: &App, run: &mut Run) -> Do {
         4 | 5 => PaletteAction::Run,
         6 if !item_keys.is_empty() => PaletteAction::Pick(tc.draw(gs::sampled_from(item_keys))),
         _ => PaletteAction::Close,
+    }))
+}
+
+/// The address bar: open, a path typed (a folder, a file, nothing there, or anything), Return,
+/// Escape.
+fn address(tc: &TestCase, run: &mut Run) -> Do {
+    Do::Act(Action::Address(match tc.draw(gs::integers::<u8>().max_value(4)) {
+        0 => AddressAction::Open,
+        1 | 2 => {
+            let text = match tc.draw(gs::booleans()) {
+                true => tc.draw(gs::sampled_from(PATHS)).to_owned(),
+                false => tc.draw(typed()),
+            };
+            run.typed.push(text.clone());
+            return Do::Address(text);
+        }
+        3 => AddressAction::Go,
+        _ => AddressAction::Close,
     }))
 }
 
@@ -299,6 +319,12 @@ pub(super) fn perform(s: &mut App, what: Do) {
         Do::Palette(text) => {
             s.ui.palette.edit = TextEdit::new(&text);
             s.act(Action::Palette(PaletteAction::Edited));
+        }
+        Do::Address(text) => {
+            if s.ui.address.is_open() {
+                s.ui.address.edit = TextEdit::new(&text);
+                s.act(Action::Address(AddressAction::Edited));
+            }
         }
     }
 }

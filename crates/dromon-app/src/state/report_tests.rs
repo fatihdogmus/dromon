@@ -246,10 +246,10 @@ fn no_name_survives_in_a_recording_or_its_link_fields_or_what_is_copied() {
     s.act(Action::File(crate::state::FileAction::Rename));
     s.files.edit.field_mut().expect("the name field").edit = rune::TextEdit::new("zelda-acme-corp-merger.xlsx");
     s.act(Action::File(crate::state::FileAction::EditSubmit));
-    s.act(Action::Palette(PaletteAction::OpenPath));
-    s.ui.palette.edit = rune::TextEdit::new("/home/zelda/secret-plans");
-    s.act(Action::Palette(PaletteAction::Edited));
-    s.act(Action::Palette(PaletteAction::Run));
+    s.act(Action::Address(crate::state::AddressAction::Open));
+    s.ui.address.edit = rune::TextEdit::new("/home/zelda/secret-plans");
+    s.act(Action::Address(crate::state::AddressAction::Edited));
+    s.act(Action::Address(crate::state::AddressAction::Go));
     let paths = vec![std::path::PathBuf::from("/home/zelda/Desktop/kitchen-q3-payroll.pdf")];
     s.act(Action::Upload { paths, folder: None });
     s.act(Action::Report(ReportAction::StopRecording));

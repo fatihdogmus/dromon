@@ -4,10 +4,9 @@
 //! - **Hosts**: every host in the sidebar, in its order; Return connects to it or switches to it.
 //!   The first nine carry their ⌘1 … ⌘9.
 //! - **Go to folder…**: a typed path that starts with `/` or `~` offers "Go to <path>" on the host
-//!   on screen, and the host's recent folders (its history, most recent first, at most
-//!   [`MAX_FOLDERS`]) match too. ⌘L opens the palette in [`Mode::Path`], on the folder on screen's
-//!   path (all selected) and only this group: any path goes there, a relative one from the folder
-//!   on screen, `~` being the session's home.
+//!   on screen (`~` being the session's home), and the host's recent folders (its history, most
+//!   recent first, at most [`MAX_FOLDERS`]) match too. Any path, a file's included, is the
+//!   address bar's (⌘L, the "Go to path…" action, `address.rs`).
 //! - **Actions**: what the app can do right now; what can't be done now isn't listed (never
 //!   greyed), so nothing that changes the server shows while the host isn't connected.
 //!
@@ -18,6 +17,7 @@
 use dromon_core::{HostId, HostSpec, RemotePath};
 use rune::TextEdit;
 
+use super::address::{self, AddressAction, resolve};
 use super::fuzzy;
 use super::keys::{Shortcut, host_chord};
 use super::menu::{TERMINAL_CHORD, delete_chord};
@@ -34,20 +34,11 @@ pub const MAX_HOSTS: usize = 6;
 pub const MAX_FOLDERS: usize = 8;
 pub const MAX_ACTIONS: usize = 10;
 
-/// What the palette is searching.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    /// ⌘K: hosts, folders and actions.
-    Commands,
-    /// ⌘L: a folder's path on the host on screen.
-    Path,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
     #[default]
     Closed,
-    Open(Mode),
+    Open,
 }
 
 /// The palette's state: its phase, the field, the row under the cursor.
@@ -57,24 +48,15 @@ pub struct Palette {
     pub edit: TextEdit,
     /// Index into [`App::palette_items`].
     pub cursor: usize,
-    /// The text [`Mode::Path`] opened with: until it's changed, every recent folder shows.
-    prefill: Option<String>,
 }
 
 impl Default for Palette {
     fn default() -> Self {
-        Palette { phase: Phase::Closed, edit: TextEdit::new(""), cursor: 0, prefill: None }
+        Palette { phase: Phase::Closed, edit: TextEdit::new(""), cursor: 0 }
     }
 }
 
 impl Palette {
-    pub fn mode(&self) -> Option<Mode> {
-        match self.phase {
-            Phase::Closed => None,
-            Phase::Open(m) => Some(m),
-        }
-    }
-
     pub fn is_open(&self) -> bool {
         self.phase != Phase::Closed
     }
@@ -88,21 +70,13 @@ impl Palette {
     pub fn query(&self) -> &str {
         self.edit.text.trim()
     }
-
-    /// Whether the path field still holds what it opened with.
-    fn untouched(&self) -> bool {
-        self.prefill.as_deref() == Some(self.edit.text.as_str())
-    }
 }
 
 /// What moves the palette from phase to phase.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// Opens (or re-opens) in `mode` with `text` in the field, all selected, the field focused.
-    Open {
-        mode: Mode,
-        text: String,
-    },
+    /// Opens (or re-opens) with an empty field, focused.
+    Open,
     /// The field's text changed: the cursor goes back to the first row.
     Edited,
     /// ↑ ↓ over `count` rows, wrapping at the ends.
@@ -116,11 +90,10 @@ pub enum Event {
 /// The palette's state machine.
 pub fn step(p: &mut Palette, ev: Event) {
     match ev {
-        Event::Open { mode, text } => {
-            let mut edit = TextEdit::new(text.clone());
-            edit.set_selection(0, text.len());
+        Event::Open => {
+            let mut edit = TextEdit::new("");
             edit.focused = true;
-            *p = Palette { phase: Phase::Open(mode), edit, cursor: 0, prefill: (mode == Mode::Path).then_some(text) };
+            *p = Palette { phase: Phase::Open, edit, cursor: 0 };
         }
         _ if !p.is_open() => {}
         Event::Edited => p.cursor = 0,
@@ -139,8 +112,6 @@ pub fn step(p: &mut Palette, ev: Event) {
 pub enum PaletteAction {
     /// ⌘K and the toolbar's ⌘K button: opens it, or closes it when it's open.
     Toggle,
-    /// ⌘L and "Go to folder…": the folder on screen's path, all selected.
-    OpenPath,
     /// Escape, a press outside.
     Close,
     /// The field's text changed.
@@ -194,26 +165,6 @@ pub struct Item {
     pub hits: Vec<(usize, usize)>,
 }
 
-/// Where a typed path leads from `cwd`: `/…` as it is, `~` and `~/…` from `home`, anything else
-/// relative to `cwd` (`..` included). `None` for nothing typed, `~` without a known home, or
-/// another user's `~name`.
-pub fn resolve(typed: &str, cwd: &RemotePath, home: Option<&RemotePath>) -> Option<RemotePath> {
-    let t = typed.trim();
-    if t.is_empty() {
-        return None;
-    }
-    if t == "~" {
-        return home.cloned();
-    }
-    if let Some(rest) = t.strip_prefix("~/") {
-        return home.map(|h| h.join(rest));
-    }
-    if t.starts_with('~') {
-        return None;
-    }
-    Some(cwd.join(t))
-}
-
 /// One action row, before matching.
 struct Command {
     id: &'static str,
@@ -236,19 +187,16 @@ impl App {
 
     /// The palette's rows, in group order; empty while it's closed.
     pub fn palette_items(&self) -> Vec<Item> {
-        let Some(mode) = self.ui.palette.mode() else { return Vec::new() };
-        let query = self.ui.palette.query();
-        match mode {
-            Mode::Path => self.folder_items(query, mode),
-            Mode::Commands => {
-                let mut items = self.host_items(query);
-                if !query.is_empty() {
-                    items.extend(self.folder_items(query, mode));
-                }
-                items.extend(self.action_items(query));
-                items
-            }
+        if !self.ui.palette.is_open() {
+            return Vec::new();
         }
+        let query = self.ui.palette.query();
+        let mut items = self.host_items(query);
+        if !query.is_empty() {
+            items.extend(self.folder_items(query));
+        }
+        items.extend(self.action_items(query));
+        items
     }
 
     fn host_items(&self, query: &str) -> Vec<Item> {
@@ -269,13 +217,10 @@ impl App {
             .collect()
     }
 
-    fn folder_items(&self, query: &str, mode: Mode) -> Vec<Item> {
+    fn folder_items(&self, query: &str) -> Vec<Item> {
         let Some(c) = self.conn().filter(|c| c.interactive()) else { return Vec::new() };
         let host = self.hosts.get(&c.host).map_or(c.host.as_str(), |h| h.display_name());
-        let typed = match mode {
-            Mode::Path => !query.is_empty(),
-            Mode::Commands => query.starts_with('/') || query.starts_with('~'),
-        };
+        let typed = query.starts_with('/') || query.starts_with('~');
         let go = if typed { resolve(query, &c.cwd, c.home.as_ref()) } else { None };
         let mut items = Vec::new();
         if let Some(path) = &go {
@@ -291,14 +236,9 @@ impl App {
         }
         let recent: Vec<RemotePath> =
             c.history.recent().into_iter().filter(|p| *p != c.cwd).take(MAX_FOLDERS).collect();
-        let picked: Vec<(usize, Vec<(usize, usize)>)> = if mode == Mode::Path
-            && (query.is_empty() || self.ui.palette.untouched())
-        {
-            (0..recent.len()).map(|i| (i, Vec::new())).collect()
-        } else {
-            fuzzy::rank(query, recent.iter().map(RemotePath::as_str)).into_iter().map(|(i, m)| (i, m.ranges)).collect()
-        };
-        for (i, hits) in picked {
+        let picked = fuzzy::rank(query, recent.iter().map(RemotePath::as_str));
+        for (i, m) in picked {
+            let hits = m.ranges;
             let path = &recent[i];
             if go.as_ref() == Some(path) {
                 continue;
@@ -333,7 +273,7 @@ impl App {
             }
         };
         add(true, "quick-connect", "Quick connect…", Some("mod+shift+k"), Action::QuickConnect);
-        add(interactive, "go-to-folder", "Go to folder…", Some("mod+l"), Action::Palette(PaletteAction::OpenPath));
+        add(interactive, "go-to-folder", "Go to path…", Some("mod+l"), Action::Address(AddressAction::Open));
         add(opened && listed, "filter", "Filter", Some("mod+f"), Action::OpenFilter);
         add(listed, "refresh", "Refresh", Some("mod+r"), Action::File(FileAction::Refresh));
         add(listed, "new-folder", "New folder", Some("mod+shift+n"), Action::File(FileAction::NewFolder));
@@ -403,25 +343,22 @@ impl App {
             .collect()
     }
 
-    /// Opens the palette: popovers and the drawn menu close, the filter field lets go.
-    fn open_palette(&mut self, mode: Mode, text: String) {
+    /// Opens the palette: popovers, the drawn menu and the address bar close, the filter field
+    /// lets go.
+    fn open_palette(&mut self) {
         self.files.menu = None;
         self.transfers.open = false;
         self.ui.filter_edit.focused = false;
+        address::step(&mut self.ui.address, address::Event::Close);
         self.ui.type_select.reset();
-        step(&mut self.ui.palette, Event::Open { mode, text });
+        step(&mut self.ui.palette, Event::Open);
     }
 
     /// The palette's actions of [`App::act`].
     pub(super) fn palette_action(&mut self, action: PaletteAction, fx: &mut Vec<Effect>) {
         match action {
             PaletteAction::Toggle if self.ui.palette.is_open() => self.close_palette(fx),
-            PaletteAction::Toggle => self.open_palette(Mode::Commands, String::new()),
-            PaletteAction::OpenPath => {
-                if let Some(path) = self.conn().filter(|c| c.interactive()).map(|c| c.cwd.to_string()) {
-                    self.open_palette(Mode::Path, path);
-                }
-            }
+            PaletteAction::Toggle => self.open_palette(),
             PaletteAction::Close => self.close_palette(fx),
             PaletteAction::Edited => step(&mut self.ui.palette, Event::Edited),
             PaletteAction::Move(delta) => {
@@ -450,12 +387,9 @@ impl App {
     }
 
     /// Runs a row: the palette closes (the keyboard goes back to the list) and the action runs.
-    /// "Go to folder…" turns the palette to its path instead. Every row but "Settings…" and the
-    /// bug report's is about the folder view, so it leaves the Settings page first (`page.rs`).
+    /// Every row but "Settings…" and the bug report's is about the folder view, so it leaves the
+    /// Settings page first (`page.rs`).
     fn run_item(&mut self, action: Action, fx: &mut Vec<Effect>) {
-        if let Action::Palette(a) = action {
-            return self.palette_action(a, fx);
-        }
         self.close_palette(fx);
         if !matches!(action, Action::OpenSettings | Action::Report(_)) {
             self.leave_settings();
@@ -464,11 +398,15 @@ impl App {
     }
 
     /// A shortcut while the palette is open: only its own keys (when its field doesn't have the
-    /// keyboard, they arrive here); ⌘K closes it, ⌘L turns it to a path.
+    /// keyboard, they arrive here); ⌘K closes it, ⌘L closes it for the address bar.
     pub(super) fn palette_shortcut(&mut self, sc: Shortcut) -> Vec<Effect> {
         let action = match sc {
             Shortcut::Palette => PaletteAction::Toggle,
-            Shortcut::GoToPath => PaletteAction::OpenPath,
+            Shortcut::GoToPath => {
+                let mut fx = self.act(Action::Palette(PaletteAction::Close));
+                fx.extend(self.act(Action::Address(AddressAction::Open)));
+                return fx;
+            }
             Shortcut::Escape => PaletteAction::Close,
             Shortcut::Move { delta, .. } => PaletteAction::Move(delta),
             Shortcut::Open => PaletteAction::Run,

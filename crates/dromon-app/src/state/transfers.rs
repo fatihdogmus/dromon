@@ -512,9 +512,10 @@ impl App {
         self.send(Command::Transfer(TransferCommand::Start(req)));
     }
 
-    /// Shows an uploaded item: its host on screen, its folder listed, the item selected. Only
-    /// for a host that is connected (revealing never starts a connection).
-    fn reveal_remote(&mut self, host: HostId, path: RemotePath, fx: &mut Vec<Effect>) {
+    /// Shows an item on a server (an upload, a file the address bar went to): its host on
+    /// screen, its folder listed, the item selected. Only for a host that is connected
+    /// (revealing never starts a connection).
+    pub(super) fn reveal_remote(&mut self, host: HostId, path: RemotePath, fx: &mut Vec<Effect>) {
         let (Some(folder), Some(name)) = (path.parent(), path.file_name().map(str::to_owned)) else { return };
         if !self.conns.get(&host).is_some_and(|c| c.interactive()) {
             return;
